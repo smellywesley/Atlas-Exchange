@@ -177,7 +177,7 @@ npx vercel@latest deploy --prod --yes --project atlas-exchange
 
 The current release adds a scroll-directed Earth-to-campus opening, a 3D partner-campus orbit, a holographic semester-planning scene, grounded OpenAI plan guidance, and grounded Q&A with deterministic fallback. The home page, campus images, Three.js scenes, Google Maps embed, destination synchronization, live NUSMods lookup, and PDF export are verified before deployment. Production sets `TRUST_PROXY_HEADERS=true` only because Vercel overwrites forwarding headers.
 
-GitHub is the deployment source for the linked Vercel project. A push to `main` creates the production deployment; the CLI command above remains available for an explicit redeploy from the current working tree.
+GitHub is the source repository and the Vercel project is linked locally. The verified production release flow is: push `main`, run the CLI deployment command above, then check `/api/status`. Do not assume the Git integration created a deployment until the new commit appears in Vercel's deployment list.
 
 ## Useful Commands
 
