@@ -1,11 +1,11 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import type { ExchangePlan, ExchangeProfileInput } from "@/lib/schema";
 
 type IntakePanelProps = {
   plan: ExchangePlan;
-  onSubmit: (input: ExchangeProfileInput) => void;
+  onSubmit: (input: ExchangeProfileInput, allowAiGuidance: boolean) => Promise<void>;
   disabled?: boolean;
 };
 
@@ -22,11 +22,26 @@ export function IntakePanel({ plan, onSubmit, disabled = false }: IntakePanelPro
   const [nusModuleCodes, setNusModuleCodes] = useState(
     (plan.profile.nusModuleCodes ?? []).join(", ")
   );
+  const [allowAiGuidance, setAllowAiGuidance] = useState(false);
+
+  useEffect(() => {
+    setBudget(plan.profile.monthlyBudgetSgd);
+    setMonths(plan.profile.stayLengthMonths);
+    setHousing(plan.profile.housingPreference);
+    setStyle(plan.profile.travelStyle);
+    setStartDate(plan.profile.startDate);
+    setEndDate(plan.profile.endDate);
+    setDietaryNeeds(plan.profile.dietaryNeeds.join(", "));
+    setPlannedActivities(plan.profile.plannedActivities.join(", "));
+    setAcademicYear(plan.profile.academicYear ?? "");
+    setNusModuleCodes((plan.profile.nusModuleCodes ?? []).join(", "));
+    setAllowAiGuidance(false);
+  }, [plan]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (disabled) return;
-    onSubmit({
+    void onSubmit({
       partnerUniversityId: plan.profile.partnerUniversityId,
       monthlyBudgetSgd: budget,
       stayLengthMonths: months,
@@ -38,6 +53,8 @@ export function IntakePanel({ plan, onSubmit, disabled = false }: IntakePanelPro
       nusModuleCodes: splitList(nusModuleCodes).map((code) => code.toUpperCase()),
       startDate: startDate || undefined,
       endDate: endDate || undefined
+    }, allowAiGuidance).catch((error) => {
+      console.error("Plan submission failed", error);
     });
   }
 
@@ -177,13 +194,27 @@ export function IntakePanel({ plan, onSubmit, disabled = false }: IntakePanelPro
         </div>
       </fieldset>
 
+      <label className="qna-consent plan-ai-consent">
+        <input
+          type="checkbox"
+          checked={allowAiGuidance}
+          onChange={(event) => setAllowAiGuidance(event.target.checked)}
+        />
+        <span>
+          Use OpenAI to rank this plan&apos;s priorities. Destination, dates, travel style, budget
+          breakdown, housing options and trade-offs, packing and logistics items,
+          and source snippets may be sent to OpenAI. Names and contact details are
+          never requested here.
+        </span>
+      </label>
+
       <button className="button primary full-width" type="submit">
-        Regenerate plan
+        {allowAiGuidance ? "Regenerate with AI guidance" : "Regenerate plan"}
       </button>
       </fieldset>
       {disabled && (
         <p id="intake-report-lock" role="status">
-          Plan inputs are temporarily locked while the current report is prepared.
+          Plan inputs are temporarily locked while Atlas updates or prepares the current report.
         </p>
       )}
     </form>

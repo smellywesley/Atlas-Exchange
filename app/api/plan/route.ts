@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { buildPlanResponseForInput, DestinationResolutionError } from "@/lib/plan-engine";
-import { exchangeProfileInputSchema } from "@/lib/schema";
+import { planApiRequestSchema } from "@/lib/schema";
 import { enrichPlanWithLiveAcademicData } from "@/lib/plan-enrichment";
+import { enrichPlanResponseWithOpenAI } from "@/lib/openai-provider";
 import {
   NO_STORE_HEADERS,
   readBoundedJson,
@@ -17,7 +18,7 @@ export async function POST(request: Request) {
       { status: bodyResult.status, headers: NO_STORE_HEADERS }
     );
   }
-  const parsed = exchangeProfileInputSchema.safeParse(bodyResult.value);
+  const parsed = planApiRequestSchema.safeParse(bodyResult.value);
 
   if (!parsed.success) {
     return NextResponse.json(
@@ -40,7 +41,11 @@ export async function POST(request: Request) {
   }
 
   try {
-    const response = await enrichPlanWithLiveAcademicData(buildPlanResponseForInput(parsed.data));
+    const { allowAiGuidance, ...profileInput } = parsed.data;
+    const deterministic = await enrichPlanWithLiveAcademicData(buildPlanResponseForInput(profileInput));
+    const response = allowAiGuidance
+      ? await enrichPlanResponseWithOpenAI(deterministic, request.signal)
+      : deterministic;
 
     return NextResponse.json(response, { headers: NO_STORE_HEADERS });
   } catch (error) {

@@ -18,6 +18,8 @@ export const qnaTopicSchema = z.enum([
   "general"
 ]);
 
+export const qnaQuestionSchema = z.string().trim().min(3).max(240);
+
 const qnaEvidenceSchema = z.object({
   id: z.string().trim().min(1).max(80).regex(/^[a-zA-Z0-9._:-]+$/),
   topic: qnaTopicSchema,
@@ -30,9 +32,9 @@ const qnaEvidenceSchema = z.object({
 
 export const qnaRequestSchema = z
   .object({
-    question: z.string().trim().min(3).max(240),
+    question: qnaQuestionSchema,
     context: z.object({
-      classification: z.literal("non-pii"),
+      classification: z.literal("potentially-sensitive-free-text"),
       evidence: z.array(qnaEvidenceSchema).max(40)
     })
   })
@@ -188,10 +190,16 @@ export function answerQuestion(input: unknown) {
   return defaultQnaEngine.answer(input);
 }
 
-function containsLikelyPii(value: string) {
+export function containsLikelyPii(value: string) {
   const email = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
   const labeledIdentifier =
-    /\b(?:passport|student|national|identity|id)\s*(?:number|no\.?|id)?\s*[:#-]\s*[a-z0-9-]{4,}\b/i;
-  const phone = /(?:\+\d{1,3}[\s-]?)?(?:\d[\s-]){6,}\d/;
-  return email.test(value) || labeledIdentifier.test(value) || phone.test(value);
+    /\b(?:my\s+)?(?:passport|student|national|identity|nric|fin|id)(?:\s+(?:number|no\.?|id))?\s*(?:is\s+|[:#-]\s*)(?=[a-z0-9-]{4,}\b)(?=[a-z0-9-]*\d)[a-z0-9-]+\b/i;
+  const phoneCandidates = value.match(/(?:\+?\d[\s().-]*){8,15}/g) ?? [];
+  const hasPhone = phoneCandidates.some((candidate) => {
+    const normalized = candidate.trim();
+    if (/^\d{4}-(?:\d{2}-\d{2}|\d{4})$/.test(normalized)) return false;
+    const digits = normalized.replace(/\D/g, "");
+    return digits.length >= 8 && digits.length <= 15;
+  });
+  return email.test(value) || labeledIdentifier.test(value) || hasPhone;
 }

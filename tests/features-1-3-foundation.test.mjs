@@ -280,7 +280,7 @@ test("Q&A answers only from evidence in the inferred topic", () => {
   const request = {
     question: "What module credits are listed?",
     context: {
-      classification: "non-pii",
+      classification: "potentially-sensitive-free-text",
       evidence: [
         { id: "module-1", topic: "modules", text: "CS1010S carries 4 module credits.", sourceRefIds: ["nusmods-1"] },
         { id: "visa-1", topic: "visa", text: "A passport check is required.", sourceRefIds: ["gov-1"] }
@@ -302,7 +302,7 @@ test("Q&A uses an explicit unsupported fallback and rejects PII", () => {
   const engine = qna.createQnaEngine();
   const unsupported = engine.answer({
     question: "What visa do I need?",
-    context: { classification: "non-pii", evidence: [] }
+    context: { classification: "potentially-sensitive-free-text", evidence: [] }
   });
   assert.equal(unsupported.topic, "visa");
   assert.equal(unsupported.support, "unsupported");
@@ -312,7 +312,7 @@ test("Q&A uses an explicit unsupported fallback and rejects PII", () => {
     () => engine.answer({
       question: "What visa do I need?",
       context: {
-        classification: "non-pii",
+        classification: "potentially-sensitive-free-text",
         evidence: [{ id: "private", topic: "visa", text: "Email me at student@example.com" }]
       }
     }),
@@ -325,7 +325,7 @@ test("Q&A uses an explicit unsupported fallback and rejects PII", () => {
   assert.throws(
     () => engine.answer({
       question: "x".repeat(241),
-      context: { classification: "non-pii", evidence: [] }
+      context: { classification: "potentially-sensitive-free-text", evidence: [] }
     }),
     /Too big/
   );
@@ -336,7 +336,7 @@ test("Q&A matches whole keywords instead of visa substrings", () => {
   const request = {
     question: "Can you give me details about housing?",
     context: {
-      classification: "non-pii",
+      classification: "potentially-sensitive-free-text",
       evidence: [
         { id: "housing-1", topic: "accommodation", text: "University housing is the first route.", sourceRefIds: [] },
         { id: "visa-1", topic: "visa", text: "Use the official entry checker.", sourceRefIds: [] }

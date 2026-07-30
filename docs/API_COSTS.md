@@ -1,16 +1,16 @@
 # API Cost Approach
 
-Checked on July 9, 2026 against the official OpenAI API pricing page.
+Reviewed on July 30, 2026 against the official OpenAI model and pricing documentation.
 
 ## Practical Recommendation
 
-For the hackathon, do not wait for API credits to start. Build the app so it works in three modes:
+The app works in three observable modes:
 
-1. `mock` - no key, deterministic demo-quality output.
-2. `hybrid` - reserved for a future verified live-search integration.
-3. `openai` - reserved for a future verified LLM synthesis integration.
+1. `mock` - no available provider; deterministic output only.
+2. `hybrid` - deterministic facts with OpenAI-selected priorities and Q&A evidence.
+3. `openai` - reserved for a future flow where a capability is genuinely provider-owned.
 
-The current build always reports `mock`. Credentials do not activate a provider until its client, failure behavior, and evaluation path exist.
+The current local build reports `hybrid` when a valid server-side key is configured. It falls back to deterministic behavior on any provider failure.
 
 ## Why This Is Safe
 
@@ -24,15 +24,19 @@ For this app, the normal request shape is small:
 
 If we use a smaller text model for normal plan generation, a judge demo should cost cents or less in typical use. The risky cost is not one plan. The risky cost is unbounded repeated calls, live web search calls on every interaction, or video/image generation.
 
-## Controls To Implement
+## Implemented Controls
 
-- Call the LLM only after form submit.
-- Cache the generated plan by a profile hash.
+- No LLM calls while typing.
+- Cache generated guidance and Q&A by a hashed evidence/input projection for 15 minutes.
+- Forward browser cancellation to OpenAI so abandoned destination requests do not continue consuming capacity.
 - Add `MAX_SOURCE_SNIPPETS`.
 - Add `MAX_OUTPUT_TOKENS`.
-- Prefer cheaper models for normal planning.
+- Bound provider concurrency, calls per minute, timeout, and retries.
+- Validate strict structured output and reject unknown source IDs.
 - Disable OpenAI calls unless `OPENAI_API_KEY` is present.
 - Never expose the API key to the browser.
+
+The remaining cost-control gap is multi-instance coordination: process-local budgets do not form a global quota on Vercel. Use a shared limiter before broad public traffic.
 
 ## Source Snapshot
 

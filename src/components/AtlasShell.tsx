@@ -106,6 +106,11 @@ const fallbackProviderStatus: ProviderStatus = {
   reportDelivery: {
     pdf: "available"
   },
+  capabilities: {
+    planningFacts: "deterministic",
+    guidance: "deterministic",
+    qna: "deterministic"
+  },
   costControl: {
     llmCallsPerSubmit: 0,
     maxSourceSnippets: 6,
@@ -146,6 +151,7 @@ export function AtlasShell({ initialPlan, initialProviderStatus }: AtlasShellPro
     sequence: 0,
     controller: null
   });
+  const hasPlanRequestStarted = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -154,7 +160,7 @@ export function AtlasShell({ initialPlan, initialProviderStatus }: AtlasShellPro
       .then(async (response) => {
         if (!response.ok) return;
         const parsed = providerStatusSchema.safeParse(await response.json());
-        if (parsed.success) setProviderStatus(parsed.data);
+        if (parsed.success && !hasPlanRequestStarted.current) setProviderStatus(parsed.data);
       })
       .catch((error) => {
         if (!(error instanceof DOMException && error.name === "AbortError")) {
@@ -173,8 +179,9 @@ export function AtlasShell({ initialPlan, initialProviderStatus }: AtlasShellPro
       selectedCountry.universities[0],
     [highlightedUniversityKey, selectedCountry]
   );
-  const selectedUniversityAsset = getUniversityAsset(selectedExchangeUniversity.name);
-  const selectedUniversityImage = selectedUniversityAsset?.imagePath;
+  const committedCountry = exchangeCountries.find((country) => country.id === plan.profile.countryId) ??
+    exchangeCountries.find((country) => country.id === "united-kingdom")!;
+  const committedUniversityAsset = getUniversityAsset(plan.partnerUniversity.name);
   const campusIntelligence = useMemo(
     () => getCampusIntelligence(selectedCountry, selectedExchangeUniversity),
     [selectedCountry, selectedExchangeUniversity]
@@ -228,6 +235,7 @@ export function AtlasShell({ initialPlan, initialProviderStatus }: AtlasShellPro
     country: ExchangeCountry,
     university: ExchangeUniversity,
     input: ExchangeProfileInput,
+    allowAiGuidance: boolean,
     signal: AbortSignal
   ) {
     const response = await fetch("/api/plan", {
@@ -240,7 +248,8 @@ export function AtlasShell({ initialPlan, initialProviderStatus }: AtlasShellPro
         ...input,
         countryId: country.id,
         universityName: university.name,
-        universityPartnership: university.partnership
+        universityPartnership: university.partnership,
+        allowAiGuidance
       })
     });
 
@@ -264,6 +273,7 @@ export function AtlasShell({ initialPlan, initialProviderStatus }: AtlasShellPro
     country: ExchangeCountry,
     university: ExchangeUniversity,
     input: ExchangeProfileInput,
+    allowAiGuidance = false,
     nextSelection = {
       activeRegion,
       selectedCountry,
@@ -273,6 +283,7 @@ export function AtlasShell({ initialPlan, initialProviderStatus }: AtlasShellPro
     }
   ) {
     if (isReportDeliveryWorking) return;
+    hasPlanRequestStarted.current = true;
     requestState.current.controller?.abort();
     const controller = new AbortController();
     const sequence = requestState.current.sequence + 1;
@@ -280,7 +291,13 @@ export function AtlasShell({ initialPlan, initialProviderStatus }: AtlasShellPro
     setIsPlanLoading(true);
     setPlanError("");
     try {
-      const response = await requestPlan(country, university, input, controller.signal);
+      const response = await requestPlan(
+        country,
+        university,
+        input,
+        allowAiGuidance,
+        controller.signal
+      );
       if (requestState.current.sequence !== sequence) {
         return;
       }
@@ -313,11 +330,19 @@ export function AtlasShell({ initialPlan, initialProviderStatus }: AtlasShellPro
     university: ExchangeUniversity,
     nextSelection: typeof committedSelection.current
   ) {
-    await runPlanRequest(country, university, getCurrentProfileInput(), nextSelection);
+    await runPlanRequest(country, university, getCurrentProfileInput(), false, nextSelection);
   }
 
-  async function handleProfileSubmit(input: ExchangeProfileInput) {
-    await runPlanRequest(selectedCountry, selectedExchangeUniversity, input);
+  async function handleProfileSubmit(
+    input: ExchangeProfileInput,
+    allowAiGuidance: boolean
+  ) {
+    await runPlanRequest(
+      selectedCountry,
+      selectedExchangeUniversity,
+      input,
+      allowAiGuidance
+    );
   }
 
   function scrollToCampusIntelligence() {
@@ -400,7 +425,7 @@ export function AtlasShell({ initialPlan, initialProviderStatus }: AtlasShellPro
 
       <motion.section id="top" className="hero-section semester-command" {...sectionMotion} initial={false}>
         <div className="hero-backdrop" aria-hidden="true">
-          {selectedUniversityImage && <img src={selectedUniversityImage} alt="" />}
+          {committedUniversityAsset?.imagePath && <img src={committedUniversityAsset.imagePath} alt="" />}
         </div>
         <div className="hero-data-environment" aria-hidden="true">
           <svg className="hero-route-map" viewBox="0 0 1200 760" preserveAspectRatio="none">
@@ -429,7 +454,7 @@ export function AtlasShell({ initialPlan, initialProviderStatus }: AtlasShellPro
           >
             <span>Campus lock</span>
             <strong>{plan.partnerUniversity.city}</strong>
-            <small>{selectedCountry.name}</small>
+            <small>{plan.profile.destinationCountry}</small>
           </motion.div>
         </div>
         <div className="hero-copy">
@@ -456,13 +481,13 @@ export function AtlasShell({ initialPlan, initialProviderStatus }: AtlasShellPro
           <div className="hero-card-status">
             <span>Live route</span>
             <i />
-            <small>{selectedCountry.focusLabel}</small>
+            <small>{committedCountry.focusLabel}</small>
           </div>
-          {selectedUniversityImage ? (
+          {committedUniversityAsset ? (
             <img
               className="hero-card-image"
-              src={selectedUniversityImage}
-              alt={`${selectedExchangeUniversity.name} campus`}
+              src={committedUniversityAsset.imagePath}
+              alt={`${plan.partnerUniversity.name} campus`}
             />
           ) : (
             <div className="hero-card-image" aria-hidden="true" />
@@ -613,7 +638,7 @@ export function AtlasShell({ initialPlan, initialProviderStatus }: AtlasShellPro
           <IntakePanel
             plan={plan}
             onSubmit={handleProfileSubmit}
-            disabled={isReportDeliveryWorking}
+            disabled={isReportDeliveryWorking || isPlanLoading}
           />
           <div className="planner-output">
             {planError && <p className="plan-error" role="alert">{planError}</p>}
@@ -656,22 +681,22 @@ export function AtlasShell({ initialPlan, initialProviderStatus }: AtlasShellPro
           <h2>Every recommendation keeps its evidence visible.</h2>
         </div>
         <div className="source-list">
-          {selectedUniversityAsset && (
+          {committedUniversityAsset && (
             <a
-              href={selectedUniversityAsset.attribution.source_page_url || selectedUniversityAsset.attribution.url}
+              href={committedUniversityAsset.attribution.source_page_url || committedUniversityAsset.attribution.url}
               target="_blank"
               rel="noreferrer"
               className="source-row campus-attribution-row"
             >
-              <img src={selectedUniversityAsset.imagePath} alt="" />
+              <img src={committedUniversityAsset.imagePath} alt="" />
               <div>
                 <span>
-                  Campus image / {selectedUniversityAsset.attribution.license || "attribution pending"}
+                  Campus image / {committedUniversityAsset.attribution.license || "attribution pending"}
                 </span>
-                <strong>{selectedUniversityAsset.attribution.title}</strong>
+                <strong>{committedUniversityAsset.attribution.title}</strong>
                 <small>
-                  {selectedUniversityAsset.attribution.author || "Author not supplied"}
-                  {selectedUniversityAsset.attribution.license_url && selectedUniversityAsset.attribution.usage_terms
+                  {committedUniversityAsset.attribution.author || "Author not supplied"}
+                  {committedUniversityAsset.attribution.license_url && committedUniversityAsset.attribution.usage_terms
                     ? " / source and usage terms recorded"
                     : " / incomplete attribution record - verify before public launch"}
                 </small>

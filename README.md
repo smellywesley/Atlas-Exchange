@@ -132,6 +132,19 @@ If `localhost` behaves oddly in a browser, try:
 http://127.0.0.1:3003
 ```
 
+To enable grounded OpenAI guidance locally, create `.env.local` in the project root:
+
+```bash
+OPENAI_API_KEY=your_new_key_here
+OPENAI_MODEL=gpt-5.6-terra
+OPENAI_PROVIDER_ENABLED=true
+MAX_SOURCE_SNIPPETS=6
+MAX_OUTPUT_TOKENS=1800
+OPENAI_TIMEOUT_MS=20000
+```
+
+Keep `.env.local` out of Git. When the key is absent, disabled, rate-limited, or unavailable, the same planner continues with deterministic output.
+
 ## Deployment
 
 The public hackathon build is deployed on Vercel:
@@ -148,7 +161,7 @@ Deploy the current working tree with:
 npx vercel@latest deploy --prod --yes --project atlas-exchange
 ```
 
-The 17 July 2026 release adds a scroll-directed Earth-to-campus opening, a 3D partner-campus orbit, and a holographic semester-planning scene. The home page, campus images, Three.js scenes, Google Maps embed, plan generation, deterministic Q&A, live NUSMods lookup, and PDF export are verified before deployment. Production sets `TRUST_PROXY_HEADERS=true` because Vercel overwrites forwarding headers.
+The current release adds a scroll-directed Earth-to-campus opening, a 3D partner-campus orbit, a holographic semester-planning scene, grounded OpenAI plan guidance, and grounded Q&A with deterministic fallback. The home page, campus images, Three.js scenes, Google Maps embed, destination synchronization, live NUSMods lookup, and PDF export are verified before deployment. Production sets `TRUST_PROXY_HEADERS=true` only because Vercel overwrites forwarding headers.
 
 The Vercel project is currently deployed through the CLI. GitHub remains the source repository, but automatic Git-to-Vercel deployments are not claimed until the repository integration is connected in the Vercel dashboard.
 
@@ -189,9 +202,9 @@ npm run video:render
 
 ### `GET /api/status`
 
-Returns the current provider mode, cost guardrails, and report-delivery readiness. The browser refreshes this no-store status at runtime so deployed capabilities do not rely on a build-time assumption.
+Returns the current provider mode, cost guardrails, per-capability provenance, and report readiness. The browser refreshes this no-store status at runtime so deployed capabilities do not rely on a build-time assumption.
 
-The current route reports `mock`: deterministic planning, live platform links, and zero OpenAI calls. The `hybrid` and `openai` schema values are reserved for future provider implementations; adding credentials alone does not activate or advertise them.
+With a valid server-side key, the route reports `hybrid`: deterministic planning facts plus OpenAI-selected priorities and evidence. Atlas renders the final wording from deterministic records. It reports deterministic mode when the provider is disabled or unavailable. A configured key is never sent to the browser.
 
 ### `POST /api/plan`
 
@@ -207,9 +220,14 @@ Example body:
   "housingPreference": "shared",
   "travelStyle": "balanced",
   "dietaryNeeds": [],
-  "plannedActivities": ["museums", "weekend rail trips"]
+  "plannedActivities": ["museums", "weekend rail trips"],
+  "allowAiGuidance": true
 }
 ```
+
+`allowAiGuidance` defaults to `false`. Country and university navigation therefore
+stays deterministic; the UI sends `true` only when the student checks the OpenAI
+consent box and explicitly regenerates the plan.
 
 ### `GET /api/nusmods`
 
@@ -223,7 +241,7 @@ http://localhost:3003/api/nusmods?academicYear=2026-2027&moduleCode=CS1010S
 
 ### `POST /api/qna`
 
-Answers a planning question only from the non-PII evidence supplied by the current generated plan. Unsupported questions return an explicit evidence gap instead of a fabricated answer.
+Rebuilds the selected plan evidence on the server, answers deterministically first, then optionally uses OpenAI to synthesize only from that evidence. Returned source IDs are validated against the server-built evidence; unsupported questions and provider failures return an explicit deterministic fallback.
 
 ### `GET /api/search/accommodation`
 
@@ -256,7 +274,8 @@ Plan Engine
   | validates profile
   | loads partner university
   | calls accommodation search provider
-  | generates ExchangePlan
+  | generates authoritative ExchangePlan facts
+  | optionally adds schema-validated OpenAI guidance
   v
 Shared ExchangePlan Contract
   |
@@ -279,22 +298,24 @@ The interactive country/university atlas lives in [src/lib/exchange-map-data.ts]
 
 ## Provider Strategy
 
-Atlas Exchange is designed to be demo-safe before API credits arrive:
+Atlas Exchange uses a bounded hybrid provider:
 
-- Deterministic planner by default.
-- Provider credentials are ignored until a real provider client and evaluation path are implemented.
-- A future release may add one LLM synthesis call after form submit.
-- No model calls while typing.
-- Source URLs preserved as structured `SourceRef` objects.
-- Fallbacks clearly labeled as `live-link`, `seeded-fallback`, or `needs-review`.
-- API keys never exposed to browser code.
+- Deterministic facts remain authoritative for universities, cities, prices, dates, URLs, visa guidance, module candidates, and source records.
+- OpenAI may summarize, prioritize, and explain only the server-built plan evidence.
+- Responses use strict structured outputs and reject unknown source IDs.
+- No model calls occur while typing; identical completed requests are cached.
+- Provider concurrency, output size, timeouts, and calls per minute are bounded, with deterministic fallback on every provider failure.
+- Fallbacks remain labeled as `live-link`, `seeded-fallback`, or `needs-review`.
+- API keys stay server-side and are excluded from Git.
+- Free-text Q&A requires an explicit external-processing acknowledgement and rejects obvious identifiers; students are told not to submit sensitive information.
 
 ## Documentation
 
 - [docs/HACKATHON_PLAN.md](docs/HACKATHON_PLAN.md): overall product and three-week plan.
 - [docs/INTEGRATION_SCHEMA.md](docs/INTEGRATION_SCHEMA.md): shared TypeScript contract.
 - [docs/FEATURE_4_6_INTEGRATION_PLAN.md](docs/FEATURE_4_6_INTEGRATION_PLAN.md): daily logistics, packing, and accommodation integration plan.
-- [docs/OPENAI_IMPLEMENTATION_PLAN.md](docs/OPENAI_IMPLEMENTATION_PLAN.md): safe path for adding live LLM synthesis.
+- [docs/OPENAI_IMPLEMENTATION_PLAN.md](docs/OPENAI_IMPLEMENTATION_PLAN.md): implemented OpenAI boundary, controls, and verification.
+- [docs/OPENAI_UI_INTEGRATION_AUDIT.md](docs/OPENAI_UI_INTEGRATION_AUDIT.md): live-key, UX, security, and integration audit.
 - [docs/API_COSTS.md](docs/API_COSTS.md): cost-control notes.
 - [docs/DEMO_VIDEO_SCRIPT.md](docs/DEMO_VIDEO_SCRIPT.md): video demo narrative.
 - [docs/TEAM_HANDOFF.md](docs/TEAM_HANDOFF.md): teammate handoff notes.
@@ -315,8 +336,8 @@ Notion project hub:
 
 - London has the deepest seeded demo content. Global paths generate synchronized plans but deliberately leave unverified market prices, commute times, fit scores, and exact deadlines blank.
 - Accommodation search is live-link based, not full listing extraction.
-- LLM synthesis is planned but not active by default.
-- The public Vercel demo runs in deterministic `mock` provider mode. Credentials alone cannot change the reported mode.
+- Local OpenAI synthesis is active only when a valid server-side key is configured. The Vercel deployment remains deterministic until the key is separately configured in Vercel project secrets.
+- OpenAI cache, concurrency, and provider-call budgets are process-local. A shared store is still required before broad multi-instance production use.
 - Application rate limits and concurrency gates are process-local. The deployed Vercel Firewall adds a global 60-request-per-minute `/api/*` boundary for the hackathon, but paid providers still require route-specific shared quotas before broader public use.
 - `TRUST_PROXY_HEADERS=true` is safe only behind an edge that overwrites untrusted forwarding headers.
 - No user accounts, persistence, production auth, or payment.

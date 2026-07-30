@@ -34,6 +34,7 @@ export function buildLondonPlan(input: ExchangeProfileInput): ExchangePlan {
   });
   const profile: ExchangeProfile = {
     ...input,
+    countryId: "united-kingdom",
     homeUniversity: "NUS",
     destinationRegion: "uk",
     destinationCountry: "United Kingdom",
@@ -133,6 +134,7 @@ export function buildAtlasPlanResponse(
   };
   const profile: ExchangeProfile = {
     ...input,
+    countryId: country.id,
     homeUniversity: "NUS",
     destinationRegion: country.region,
     destinationCountry: country.name,

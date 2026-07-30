@@ -9,10 +9,12 @@ import {
   ListChecks,
   MapTrifold,
   Package,
+  Sparkle,
   Wallet
 } from "@phosphor-icons/react";
 import type { ExchangePlan } from "@/lib/schema";
 import type { ProviderStatus } from "@/lib/schema";
+import { qnaApiResponseSchema, type QnaApiResponse } from "@/lib/qna-contract";
 
 type PlanDashboardProps = {
   plan: ExchangePlan;
@@ -46,17 +48,30 @@ export function PlanDashboard({
   }
 
   return (
-    <section className="dashboard-panel" aria-label="Exchange plan dashboard">
+    <section
+      className={`dashboard-panel ${isPlanLoading ? "is-loading" : ""}`}
+      aria-label="Exchange plan dashboard"
+      aria-busy={isPlanLoading}
+    >
       <div className="dashboard-header">
         <div>
-          <span className="panel-label">Generated plan</span>
+          <span className="panel-label">
+            {isPlanLoading ? "Updating plan" : plan.aiGuidance ? "AI-prioritized plan" : "Generated plan"}
+          </span>
           <h3>{plan.partnerUniversity.name}</h3>
           <p>
             {plan.profile.stayLengthMonths} months in {plan.profile.destinationCity} with SGD {plan.profile.monthlyBudgetSgd.toLocaleString()} monthly budget.
           </p>
         </div>
-        <span className="mode-pill">{providerStatus.mode}</span>
+        <span className="mode-pill">{providerModeLabel(providerStatus)}</span>
       </div>
+
+      {isPlanLoading && (
+        <div className="plan-sync-status" role="status">
+          <Sparkle size={20} weight="duotone" />
+          <span>Updating destination evidence. Q&amp;A and export are paused until the new plan is committed.</span>
+        </div>
+      )}
 
       <div className="tab-list" role="tablist" aria-label="Plan sections">
         {tabs.map((tab, index) => (
@@ -70,8 +85,9 @@ export function PlanDashboard({
             aria-controls={`plan-panel-${tabId(tab)}`}
             tabIndex={tab === activeTab ? 0 : -1}
             className={tab === activeTab ? "active" : ""}
-            onClick={() => setActiveTab(tab)}
-            onKeyDown={(event) => handleTabKeyDown(event, index)}
+            aria-disabled={isPlanLoading}
+            onClick={() => { if (!isPlanLoading) setActiveTab(tab); }}
+            onKeyDown={(event) => { if (!isPlanLoading) handleTabKeyDown(event, index); }}
           >
             {tab}
           </button>
@@ -83,6 +99,7 @@ export function PlanDashboard({
         className="tab-panel"
         role="tabpanel"
         aria-labelledby={`plan-tab-${activeTabId}`}
+        inert={isPlanLoading ? true : undefined}
       >
         {activeTab === "Overview" && <Overview plan={plan} />}
         {activeTab === "Visa" && <Visa plan={plan} />}
@@ -94,7 +111,7 @@ export function PlanDashboard({
         {activeTab === "Deadlines" && <Deadlines plan={plan} />}
         {activeTab === "Local Life" && <LocalLife plan={plan} />}
         {activeTab === "Daily Plan" && <DailyPlan plan={plan} />}
-        {activeTab === "Q&A" && <Qna plan={plan} />}
+        {activeTab === "Q&A" && <Qna plan={plan} disabled={isPlanLoading} />}
       </div>
 
       <ProviderBanner providerStatus={providerStatus} />
@@ -201,8 +218,27 @@ function Overview({ plan }: { plan: ExchangePlan }) {
       <Metric icon={<CalendarCheck size={24} />} label="High urgency tasks" value={`${plan.deadlines.filter((item) => item.urgency === "high").length}`} />
       <Metric icon={<ListChecks size={24} />} label="Source cards" value={`${plan.sources.length}`} />
       <div className="recommendation-card">
-        <strong>Agent recommendation</strong>
-        <p>{plan.accommodation.recommendationSummary}</p>
+        <strong>{plan.aiGuidance ? "OpenAI-prioritized briefing" : "Planner recommendation"}</strong>
+        <p>{plan.aiGuidance?.summary ?? plan.accommodation.recommendationSummary}</p>
+        {plan.aiGuidance && (
+          <>
+            <small>
+              {plan.aiGuidance.cached ? "Cached" : "Generated"} with {plan.aiGuidance.evidenceSourceRefIds.length} linked source references. Facts remain deterministic.
+            </small>
+            <ul className="ai-caveat-list">
+              {plan.aiGuidance.caveats.map((caveat) => <li key={caveat}>{caveat}</li>)}
+            </ul>
+            <div className="qna-source-links" aria-label="Briefing sources">
+              {plan.sources
+                .filter((source) => plan.aiGuidance?.evidenceSourceRefIds.includes(source.id))
+                .map((source) => (
+                  <a key={source.id} href={source.url} target="_blank" rel="noreferrer">
+                    {source.title} <ArrowSquareOut size={14} />
+                  </a>
+                ))}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
@@ -225,6 +261,15 @@ function Accommodation({ plan }: { plan: ExchangePlan }) {
 
   return (
     <div className="listing-stack">
+      {plan.aiGuidance && (
+        <article className="ai-guidance-card">
+          <Sparkle size={22} weight="duotone" />
+          <div>
+            <span>OpenAI-ranked guidance</span>
+            <p>{plan.aiGuidance.accommodationSummary}</p>
+          </div>
+        </article>
+      )}
       {plan.accommodation.rankedOptions.map((option) => (
         <article key={option.id} className="listing-card">
           <div className="listing-main">
@@ -266,6 +311,7 @@ function Budget({ plan }: { plan: ExchangePlan }) {
 
 function Packing({ plan }: { plan: ExchangePlan }) {
   const groups = [
+    ...(plan.aiGuidance ? [["AI priorities", plan.aiGuidance.packingPriorities] as const] : []),
     ["Essentials", plan.packing.essentials],
     ["Weather", plan.packing.weatherBased],
     ["Accommodation", plan.packing.accommodationBased],
@@ -340,6 +386,7 @@ function LocalLife({ plan }: { plan: ExchangePlan }) {
 
 function DailyPlan({ plan }: { plan: ExchangePlan }) {
   const groups = [
+    ...(plan.aiGuidance ? [["AI priorities", plan.aiGuidance.logisticsPriorities] as const] : []),
     ["Arrival", plan.dailyLogistics.arrival],
     ["Week one", plan.dailyLogistics.weekOne],
     ["Ongoing", plan.dailyLogistics.ongoing]
@@ -369,10 +416,12 @@ function DailyPlan({ plan }: { plan: ExchangePlan }) {
   );
 }
 
-function Qna({ plan }: { plan: ExchangePlan }) {
+function Qna({ plan, disabled }: { plan: ExchangePlan; disabled: boolean }) {
   const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState("");
+  const [result, setResult] = useState<QnaApiResponse | null>(null);
+  const [allowExternalProcessing, setAllowExternalProcessing] = useState(false);
   const [status, setStatus] = useState("");
+  const [hasError, setHasError] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const requestController = useRef<AbortController | null>(null);
   const activePlanId = useRef(plan.generatedAt);
@@ -381,23 +430,36 @@ function Qna({ plan }: { plan: ExchangePlan }) {
     activePlanId.current = plan.generatedAt;
     requestController.current?.abort();
     setQuestion("");
-    setAnswer("");
+    setAllowExternalProcessing(false);
+    setResult(null);
     setStatus("");
+    setHasError(false);
     setIsLoading(false);
   }, [plan.generatedAt]);
+
+  useEffect(() => {
+    if (!disabled) return;
+    requestController.current?.abort();
+    requestController.current = null;
+    setResult(null);
+    setStatus("");
+    setHasError(false);
+    setIsLoading(false);
+  }, [disabled]);
 
   useEffect(() => () => requestController.current?.abort(), []);
 
   async function submitQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (question.trim().length < 3) return;
+    if (question.trim().length < 3 || !allowExternalProcessing) return;
     const planId = plan.generatedAt;
     requestController.current?.abort();
     const controller = new AbortController();
     requestController.current = controller;
-    setAnswer("");
+    setResult(null);
     setIsLoading(true);
-    setStatus("Checking the plan evidence...");
+    setHasError(false);
+    setStatus("Grounding the answer in the committed plan...");
     try {
       const response = await fetch("/api/qna", {
         method: "POST",
@@ -405,44 +467,79 @@ function Qna({ plan }: { plan: ExchangePlan }) {
         signal: controller.signal,
         body: JSON.stringify({
           question,
-          context: { classification: "non-pii", evidence: buildQnaEvidence(plan) }
+          profile: buildQnaProfile(plan),
+          allowExternalProcessing
         })
       });
-      const payload = await response.json() as { answer?: string; error?: string; cacheStatus?: string };
-      if (!response.ok || !payload.answer) throw new Error(payload.error ?? "Q&A failed");
-      if (activePlanId.current === planId) {
-        setAnswer(payload.answer);
-        setStatus(`Evidence-only answer / cache ${payload.cacheStatus ?? "unknown"}`);
+      const payload: unknown = await response.json();
+      const parsedPayload = qnaApiResponseSchema.safeParse(payload);
+      const errorMessage = typeof payload === "object" && payload !== null && "error" in payload && typeof payload.error === "string"
+        ? payload.error
+        : "Q&A failed";
+      if (!response.ok || !parsedPayload.success) throw new Error(errorMessage);
+      if (activePlanId.current === planId && requestController.current === controller) {
+        const nextResult = parsedPayload.data;
+        setResult(nextResult);
+        setStatus(`${nextResult.provider === "openai" ? "OpenAI evidence-selected" : "Deterministic"} answer / cache ${nextResult.cacheStatus}`);
       }
     } catch (error) {
-      if (activePlanId.current === planId && !isAbortError(error)) {
-        setAnswer("");
+      if (activePlanId.current === planId && requestController.current === controller && !isAbortError(error)) {
+        setResult(null);
+        setHasError(true);
         setStatus(error instanceof Error ? error.message : "Q&A failed");
       }
     } finally {
-      if (activePlanId.current === planId) setIsLoading(false);
+      if (activePlanId.current === planId && requestController.current === controller) setIsLoading(false);
     }
   }
 
   return (
     <div className="qna-stack">
-      <form className="qna-ask" onSubmit={submitQuestion}>
+      <form className="qna-ask" onSubmit={submitQuestion} aria-busy={isLoading}>
         <label htmlFor="plan-question">Ask about this plan</label>
         <div>
           <input
             id="plan-question"
             value={question}
             maxLength={240}
+            disabled={disabled || isLoading}
             placeholder={`Ask about ${plan.profile.destinationCity} housing, visa, modules, packing, or local life`}
             onChange={(event) => setQuestion(event.target.value)}
           />
-          <button className="button primary" type="submit" disabled={isLoading}>
+          <button className="button primary" type="submit" disabled={disabled || isLoading || question.trim().length < 3 || !allowExternalProcessing}>
             {isLoading ? "Checking" : "Ask"}
           </button>
         </div>
-        {status && <small role="status">{status}</small>}
+        <small>Answers use server-rebuilt plan evidence; linked sources remain authoritative.</small>
+        <label className="qna-consent">
+          <input
+            type="checkbox"
+            checked={allowExternalProcessing}
+            disabled={disabled || isLoading}
+            onChange={(event) => setAllowExternalProcessing(event.target.checked)}
+          />
+          <span>I understand this question and selected plan evidence may be sent to OpenAI. I will not include names, contact details, addresses, medical information, or identity numbers.</span>
+        </label>
+        {status && <small className={hasError ? "qna-error" : ""} role={hasError ? "alert" : "status"}>{status}</small>}
         <div className="qna-live" aria-live="polite" aria-atomic="true">
-          {answer && <p className="qna-answer">{answer}</p>}
+          {result && (
+            <div className="qna-answer">
+              <p>{result.answer}</p>
+              {result.caveat && <small>{result.caveat}</small>}
+              {result.warning && <small>{result.warning}</small>}
+              {result.sourceRefIds.length > 0 && (
+                <div className="qna-source-links" aria-label="Answer sources">
+                  {plan.sources
+                    .filter((source) => result.sourceRefIds.includes(source.id))
+                    .map((source) => (
+                      <a key={source.id} href={source.url} target="_blank" rel="noreferrer">
+                        {source.title} <ArrowSquareOut size={14} />
+                      </a>
+                    ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </form>
       {plan.qna.map((item) => (
@@ -467,62 +564,23 @@ function Qna({ plan }: { plan: ExchangePlan }) {
   );
 }
 
-function buildQnaEvidence(plan: ExchangePlan) {
-  return [
-    {
-      id: "visa-status",
-      topic: "visa",
-      text: `Visa eligibility is not evaluated. Review status for ${plan.profile.destinationCountry}: ${plan.visa.reviewStatus}.`,
-      sourceRefIds: sourceIdsForUrl(plan, plan.visa.source?.url)
-    },
-    ...plan.academics.modules.map((module) => ({
-      id: `module-${module.moduleCode}`,
-      topic: "modules",
-      text: `${module.moduleCode}${module.title ? ` is ${module.title}` : ""}; it is candidate-only and requires faculty approval.`,
-      sourceRefIds: sourceIdsForUrl(plan, module.sourceUrl)
-    })),
-    {
-      id: "culture-status",
-      topic: "culture",
-      text: `${plan.profile.destinationCity} cultural guidance status is ${plan.culture.reviewStatus}. ${plan.culture.etiquetteTips.join(" ")}`,
-      sourceRefIds: sourceIdsForUrl(plan, plan.culture.source?.url)
-    },
-    ...plan.accommodation.rankedOptions.slice(0, 3).map((option, index) => ({
-      id: `housing-${index}`,
-      topic: "accommodation",
-      text: `${option.title}: ${option.rankingReasons.join(" ")}`,
-      sourceRefIds: option.sourceRefIds
-    })),
-    {
-      id: "budget-summary",
-      topic: "budget",
-      text: `The monthly planning envelope is SGD ${plan.budget.monthlyEstimateSgd} with ${plan.budget.confidence} confidence.`,
-      sourceRefIds: []
-    },
-    ...plan.packing.essentials.slice(0, 5).map((item, index) => ({
-      id: `packing-${index}`,
-      topic: "packing",
-      text: `${item.label}: ${item.reason}`,
-      sourceRefIds: []
-    })),
-    ...plan.deadlines.slice(0, 5).map((item, index) => ({
-      id: `deadline-${index}`,
-      topic: "deadlines",
-      text: `${item.title}: ${item.dueDate ?? "official date not imported"}.`,
-      sourceRefIds: item.sourceRefIds
-    })),
-    ...plan.localLife.places.slice(0, 8).map((place, index) => ({
-      id: `local-${index}`,
-      topic: "local-life",
-      text: `${place.title}: ${place.whyRecommended}`,
-      sourceRefIds: place.sourceRefIds
-    }))
-  ];
-}
-
-function sourceIdsForUrl(plan: ExchangePlan, url: string | undefined) {
-  if (!url) return [];
-  return plan.sources.filter((source) => source.url === url).map((source) => source.id);
+function buildQnaProfile(plan: ExchangePlan) {
+  return {
+    partnerUniversityId: plan.profile.partnerUniversityId,
+    countryId: plan.profile.countryId,
+    universityName: plan.profile.partnerUniversityName,
+    universityPartnership: plan.profile.universityPartnership,
+    monthlyBudgetSgd: plan.profile.monthlyBudgetSgd,
+    stayLengthMonths: plan.profile.stayLengthMonths,
+    housingPreference: plan.profile.housingPreference,
+    travelStyle: plan.profile.travelStyle,
+    dietaryNeeds: [],
+    plannedActivities: [],
+    academicYear: plan.profile.academicYear ?? "",
+    nusModuleCodes: plan.profile.nusModuleCodes ?? [],
+    startDate: plan.profile.startDate || undefined,
+    endDate: plan.profile.endDate || undefined
+  };
 }
 
 function tabId(tab: (typeof tabs)[number]) {
@@ -543,13 +601,13 @@ function ProviderBanner({ providerStatus }: { providerStatus: ProviderStatus }) 
   return (
     <aside className="provider-banner" aria-label="Provider status">
       <div>
-        <strong>Provider mode</strong>
-        <span>{providerStatus.planner} planner / {providerStatus.search} search</span>
+        <strong>Trust boundary</strong>
+        <span>{providerStatus.capabilities.planningFacts} facts / {providerStatus.capabilities.guidance} guidance</span>
       </div>
       <div>
-        <strong>Cost guardrail</strong>
+        <strong>Q&amp;A and cost</strong>
         <span>
-          {providerStatus.costControl.llmCallsPerSubmit} LLM calls per submit, max {providerStatus.costControl.maxOutputTokens} output tokens
+          {providerStatus.capabilities.qna} / {providerStatus.costControl.llmCallsPerSubmit} plan call, max {providerStatus.costControl.maxOutputTokens} output tokens
         </span>
       </div>
       {providerStatus.warnings.length > 0 && (
@@ -557,6 +615,13 @@ function ProviderBanner({ providerStatus }: { providerStatus: ProviderStatus }) 
       )}
     </aside>
   );
+}
+
+function providerModeLabel(providerStatus: ProviderStatus) {
+  if (providerStatus.planner === "openai") return "Hybrid AI";
+  if (providerStatus.planner === "openai-ready") return "AI ready";
+  if (providerStatus.mode === "openai") return "OpenAI";
+  return "Deterministic";
 }
 
 function ReportDelivery({

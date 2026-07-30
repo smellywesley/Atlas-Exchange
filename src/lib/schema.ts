@@ -75,7 +75,17 @@ export const exchangeProfileInputSchema = z.object({
 
 export type ExchangeProfileInput = z.infer<typeof exchangeProfileInputSchema>;
 
+export const planApiRequestSchema = z.intersection(
+  exchangeProfileInputSchema,
+  z.object({
+    allowAiGuidance: z.boolean().default(false)
+  })
+);
+
+export type PlanApiRequest = z.infer<typeof planApiRequestSchema>;
+
 export type ExchangeProfile = ExchangeProfileInput & {
+  countryId: string;
   studentId?: string;
   homeUniversity: "NUS";
   destinationRegion: DestinationRegion;
@@ -195,6 +205,21 @@ export type DailyLogisticsPlan = {
   openQuestions: string[];
 };
 
+export type AiPlanGuidance = {
+  provider: "openai";
+  model: string;
+  promptVersion: string;
+  traceId: string;
+  generatedAt: string;
+  cached: boolean;
+  summary: string;
+  accommodationSummary: string;
+  packingPriorities: PackingItem[];
+  logisticsPriorities: DailyLogisticsItem[];
+  caveats: string[];
+  evidenceSourceRefIds: string[];
+};
+
 export type PlanQuestionAnswer = {
   id: string;
   question: string;
@@ -256,6 +281,7 @@ export type ExchangePlan = {
   dailyLogistics: DailyLogisticsPlan;
   qna: PlanQuestionAnswer[];
   sources: SourceRef[];
+  aiGuidance?: AiPlanGuidance;
   generatedAt: string;
 };
 
@@ -265,6 +291,11 @@ export const providerStatusSchema = z.object({
   search: z.enum(["live-link", "live-api", "seeded-fallback"]),
   reportDelivery: z.object({
     pdf: z.literal("available")
+  }),
+  capabilities: z.object({
+    planningFacts: z.literal("deterministic"),
+    guidance: z.enum(["deterministic", "openai-grounded"]),
+    qna: z.enum(["deterministic", "openai-ready", "openai-grounded"])
   }),
   costControl: z.object({
     llmCallsPerSubmit: z.number().int().nonnegative(),

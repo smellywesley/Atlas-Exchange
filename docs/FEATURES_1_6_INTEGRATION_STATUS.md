@@ -1,6 +1,6 @@
 # Features 1-6 Integration Status
 
-Date: 2026-07-14
+Date: 2026-07-30
 
 ## Verdict
 
@@ -14,7 +14,8 @@ university selection
   -> destination-resolved profile
   -> academic + visa + culture foundations
   -> accommodation + budget + packing + daily logistics
-  -> evidence-only Q&A
+  -> deterministic evidence
+  -> optional OpenAI-selected priorities and Q&A evidence
   -> PDF download
 ```
 
@@ -27,7 +28,7 @@ The selected university ID, city, country, image identity, sources, and generate
 | 1. Academic modules | Live NUSMods lookup, candidate-only output, bounded cache and provider budget | Never claims faculty approval or host equivalence |
 | 2. Visa preparation | Official government source and destination-specific checklist status | Never makes a visa decision; passport-specific eligibility remains an official check |
 | 3. Cultural preparation | Reviewed guidance for supported cities | Exact-city match only; other cities show `needs-review` |
-| 4. Daily logistics | Arrival, week one, routines, local-life searches, deadlines, Q&A | Search links are discovery, not verified place claims |
+| 4. Daily logistics | Arrival, week one, routines, local-life searches, deadlines, grounded Q&A | OpenAI may explain deterministic evidence but cannot create place claims or source IDs |
 | 5. Smart packing | Destination, season, activity, housing, and document groups | Weather and baggage claims remain unsourced until providers are connected |
 | 6. Accommodation | Official housing first, then provider search links and budget comparison | Global routes do not invent rent, commute, availability, or fit scores |
 
@@ -44,7 +45,7 @@ The selected university ID, city, country, image identity, sources, and generate
 
 - `POST /api/plan`: validated synchronized plan.
 - `GET /api/nusmods`: one candidate-only NUS module lookup.
-- `POST /api/qna`: evidence-only, non-PII plan question.
+- `POST /api/qna`: non-PII question plus profile; the server rebuilds evidence before optional OpenAI synthesis.
 - `GET /api/search/accommodation`: official and provider discovery links.
 - `POST /api/report/pdf`: server-regenerated plan PDF.
 
@@ -56,15 +57,14 @@ The selected university ID, city, country, image identity, sources, and generate
 - Production Next.js build.
 - Direct live checks for the app, campus media, Lyon destination synchronization, and evidence-only Q&A.
 
-## Next Before OpenAI
+## Next Production Gates
 
-1. Add authenticated student ownership or a one-time email verification token before public report delivery.
-2. Replace process-local limits with a shared edge or Redis-backed limiter for multi-instance deployment.
-3. Connect a licensed accommodation/place/route provider and preserve attribution and freshness.
-4. Expand reviewed official visa and cultural records destination by destination.
-5. Resolve the two incomplete campus-image attribution records.
-6. Add browser E2E coverage for marker selection, plan synchronization, Q&A cancellation, PDF, and report delivery.
+1. Replace process-local OpenAI budgets, cache, and request limits with a shared edge or Redis-backed implementation.
+2. Connect a licensed accommodation/place/route provider and preserve attribution and freshness.
+3. Expand reviewed official visa and cultural records destination by destination.
+4. Resolve the two incomplete campus-image attribution records.
+5. Add repeatable browser E2E coverage for marker selection, plan synchronization, Q&A cancellation, and PDF download.
 
 ## OpenAI Boundary
 
-OpenAI may later synthesize, explain, and prioritize the already validated evidence. It must not create source URLs, prices, visa decisions, module approvals, availability, commute times, or deadlines. Deterministic validation and source records remain authoritative.
+OpenAI now synthesizes, explains, and prioritizes already validated evidence through strict structured outputs. It cannot create source URLs, prices, visa decisions, module approvals, availability, commute times, ratings, or deadlines. Unknown source IDs are rejected and deterministic validation remains authoritative.
