@@ -1,5 +1,5 @@
 import { PDFDocument, PDFName, PDFString, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import type { ExchangePlan } from "./schema";
+import type { DailyLogisticsItem, ExchangePlan, PackingItem } from "./schema";
 
 const PAGE = { width: 595.28, height: 841.89, margin: 42 };
 const COLORS = {
@@ -43,11 +43,37 @@ export async function renderPlanPdf(plan: ExchangePlan) {
 
   drawBox(context, "Verify live prices, availability, visa rules, and official deadlines before booking or departure.");
 
-  section(context, "Plan overview");
+  section(context, "Executive brief");
+  if (plan.aiGuidance) {
+    drawText(context, "OPENAI-GROUNDED PRIORITY EDIT", {
+      size: 8,
+      color: COLORS.accent,
+      font: bold,
+      gapAfter: 4
+    });
+    paragraph(context, plan.aiGuidance.summary);
+    paragraph(context, plan.aiGuidance.accommodationSummary);
+    plan.aiGuidance.caveats.forEach((caveat) => bullet(context, caveat));
+    row(context, "Model", plan.aiGuidance.model);
+    row(context, "Evidence sources", String(plan.aiGuidance.evidenceSourceRefIds.length));
+  } else {
+    paragraph(context, "This export uses the deterministic Atlas plan. OpenAI guidance was not requested or was unavailable; no planning facts were invented to fill the gap.");
+  }
+
+  section(context, "Student planning profile");
   row(context, "Monthly budget", `SGD ${plan.profile.monthlyBudgetSgd.toLocaleString()}`);
-  row(context, "Budget basis", plan.budget.basis.replace(/-/g, " "));
+  row(context, "Stay length", `${plan.profile.stayLengthMonths} months`);
   row(context, "Housing preference", plan.profile.housingPreference);
   row(context, "Travel style", plan.profile.travelStyle);
+  row(context, "Home university", plan.profile.homeUniversity);
+
+  section(context, "Monthly budget envelope");
+  row(context, "Planning estimate", `SGD ${plan.budget.monthlyEstimateSgd.toLocaleString()}`);
+  row(context, "Budget basis", plan.budget.basis.replace(/-/g, " "));
+  row(context, "Confidence", plan.budget.confidence);
+  Object.entries(plan.budget.categories).forEach(([category, amount]) => {
+    row(context, titleCase(category), `SGD ${amount.toLocaleString()}`);
+  });
   paragraph(context, plan.budget.notes.join(" "));
 
   section(context, "Visa and entry check");
@@ -82,47 +108,81 @@ export async function renderPlanPdf(plan: ExchangePlan) {
   if (plan.culture.source) linkLine(context, plan.culture.source.url);
 
   section(context, "Accommodation");
-  const topAccommodation = plan.accommodation.rankedOptions[0];
-  if (topAccommodation) {
-    drawText(context, topAccommodation.title, { font: bold, size: 10 });
-    paragraph(context, topAccommodation.rankingReasons[0]);
-    const cost = topAccommodation.estimatedMonthlyCostSgd !== undefined
-      ? `SGD ${topAccommodation.estimatedMonthlyCostSgd.toLocaleString()}`
-      : "Check source";
-    const commute = topAccommodation.commuteMinutes !== undefined
-      ? `${topAccommodation.commuteMinutes} min`
-      : "Check route";
-    paragraph(context, `Cost: ${cost} | Commute: ${commute}`);
-    linkLine(context, topAccommodation.url);
-  } else {
+  paragraph(context, plan.accommodation.recommendationSummary);
+  plan.accommodation.risks.forEach((risk) => bullet(context, `Risk: ${risk}`));
+  if (plan.accommodation.rankedOptions.length === 0) {
     paragraph(context, "No accommodation route is ready.");
   }
+  plan.accommodation.rankedOptions.forEach((option, index) => {
+    subsection(context, `${index + 1}. ${option.title}`);
+    const cost = option.estimatedMonthlyCostSgd !== undefined
+      ? `SGD ${option.estimatedMonthlyCostSgd.toLocaleString()} per month`
+      : "Live price needs checking";
+    const commute = option.commuteMinutes !== undefined
+      ? `${option.commuteMinutes} minute planning estimate`
+      : "Live route needs checking";
+    paragraph(context, `${cost} | ${commute} | ${option.status.replace(/-/g, " ")}`);
+    option.rankingReasons.forEach((reason) => bullet(context, `Reason: ${reason}`));
+    option.tradeoffs.forEach((tradeoff) => bullet(context, `Trade-off: ${tradeoff}`));
+    linkLine(context, option.url);
+    sourceLinks(context, plan, option.sourceRefIds);
+  });
 
-  section(context, "Packing priorities");
-  [...plan.packing.essentials, ...plan.packing.weatherBased, ...plan.packing.documents]
-    .filter((item) => item.priority === "must")
-    .slice(0, 10)
-    .forEach((item) => {
-      drawText(context, item.label, { font: bold, size: 9 });
-      paragraph(context, item.reason);
-    });
+  section(context, "OpenAI-prioritized packing");
+  if (plan.aiGuidance?.packingPriorities.length) {
+    plan.aiGuidance.packingPriorities.forEach((item) => packingLine(context, item));
+  } else {
+    paragraph(context, "No AI packing prioritization was requested. Use the complete checklist below.");
+  }
+
+  section(context, "Complete packing checklist");
+  Object.entries(plan.packing).forEach(([group, items]) => {
+    subsection(context, titleCase(group));
+    items.forEach((item) => packingLine(context, item));
+  });
+
+  section(context, "OpenAI-prioritized logistics");
+  if (plan.aiGuidance?.logisticsPriorities.length) {
+    plan.aiGuidance.logisticsPriorities.forEach((item) => logisticsLine(context, plan, item));
+  } else {
+    paragraph(context, "No AI logistics prioritization was requested. Use the complete arrival plan below.");
+  }
+
+  section(context, "Arrival and daily logistics");
+  ([
+    ["Arrival", plan.dailyLogistics.arrival],
+    ["Week one", plan.dailyLogistics.weekOne],
+    ["Ongoing", plan.dailyLogistics.ongoing]
+  ] as const).forEach(([label, items]) => {
+    subsection(context, label);
+    items.forEach((item) => logisticsLine(context, plan, item));
+  });
+  subsection(context, "Parent assurance checks");
+  plan.dailyLogistics.parentAssurance.forEach((item) => bullet(context, item));
+  subsection(context, "Open questions before departure");
+  plan.dailyLogistics.openQuestions.forEach((item) => bullet(context, item));
 
   section(context, "Deadlines and checks");
   plan.deadlines.forEach((item) => {
-    drawText(context, item.title, { font: bold, size: 9 });
-    paragraph(context, item.dueDate ?? "Exact date needs official verification");
+    subsection(context, item.title);
+    paragraph(context, `${item.category} | ${item.urgency} urgency | ${item.dueDate ?? "Exact date needs official verification"}`);
+    sourceLinks(context, plan, item.sourceRefIds);
   });
 
   section(context, "Local life: 20 live searches");
+  paragraph(context, "These are destination-linked Google Maps searches, not claims that a specific venue is currently open, available, or highly rated. Review live ratings, hours, and routes before visiting.");
   plan.localLife.places.forEach((place) => {
-    drawText(context, `${place.title} | ${place.category}`, { font: bold, size: 8 });
+    subsection(context, `${place.title} | ${place.category}`);
+    paragraph(context, `${place.whyRecommended} | ${place.status.replace(/-/g, " ")}`);
     linkLine(context, place.mapsUrl);
+    sourceLinks(context, plan, place.sourceRefIds);
   });
 
   section(context, "Sources");
   plan.sources.forEach((source) => {
     drawText(context, source.title, { font: bold, size: 8 });
     paragraph(context, `${source.provider} | ${source.confidence} confidence | discovery link generated ${source.fetchedAt}`);
+    if (source.snippet) paragraph(context, source.snippet);
     linkLine(context, source.url);
   });
 
@@ -134,7 +194,72 @@ export async function renderPlanPdf(plan: ExchangePlan) {
 
   document.setTitle(`${plan.partnerUniversity.name} exchange plan`);
   document.setAuthor("Atlas Exchange");
+  addPageFurniture(context, plan.partnerUniversity.name);
   return Buffer.from(await document.save());
+}
+
+function subsection(context: PdfContext, title: string) {
+  ensureSpace(context, 26);
+  drawText(context, title, { font: context.bold, size: 9.5, color: COLORS.ink, gapBefore: 4, gapAfter: 2 });
+}
+
+function bullet(context: PdfContext, text: string) {
+  drawText(context, `- ${text}`, { size: 8.5, color: COLORS.muted, gapAfter: 3, indent: 8 });
+}
+
+function packingLine(context: PdfContext, item: PackingItem) {
+  drawText(context, `[${item.priority.toUpperCase()}] ${item.label}`, {
+    font: context.bold,
+    size: 8.5,
+    gapAfter: 2
+  });
+  paragraph(context, `${item.reason}${item.deadline ? ` Target: ${item.deadline}.` : ""}`);
+}
+
+function logisticsLine(context: PdfContext, plan: ExchangePlan, item: DailyLogisticsItem) {
+  drawText(context, `${item.title} | ${item.timing.replace(/-/g, " ")}`, {
+    font: context.bold,
+    size: 8.5,
+    gapAfter: 2
+  });
+  paragraph(context, item.detail);
+  sourceLinks(context, plan, item.sourceRefIds);
+}
+
+function sourceLinks(context: PdfContext, plan: ExchangePlan, sourceRefIds: string[]) {
+  const sources = plan.sources.filter((source) => sourceRefIds.includes(source.id));
+  sources.forEach((source) => {
+    drawText(context, `Source: ${source.title}`, { size: 7.5, color: COLORS.muted, gapAfter: 1 });
+    linkLine(context, source.url);
+  });
+}
+
+function addPageFurniture(context: PdfContext, universityName: string) {
+  const pages = context.document.getPages();
+  pages.forEach((page, index) => {
+    page.drawText(safePdfText(`ATLAS EXCHANGE | ${universityName}`), {
+      x: PAGE.margin,
+      y: PAGE.height - 24,
+      size: 6.5,
+      font: context.bold,
+      color: COLORS.muted
+    });
+    const label = `Page ${index + 1} of ${pages.length}`;
+    page.drawText(label, {
+      x: PAGE.width - PAGE.margin - context.regular.widthOfTextAtSize(label, 6.5),
+      y: 20,
+      size: 6.5,
+      font: context.regular,
+      color: COLORS.muted
+    });
+  });
+}
+
+function titleCase(value: string) {
+  return value
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/[-_]/g, " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
 function section(context: PdfContext, title: string) {
@@ -151,9 +276,11 @@ function section(context: PdfContext, title: string) {
 
 function row(context: PdfContext, label: string, value: string) {
   ensureSpace(context, 16);
-  context.page.drawText(label, { x: PAGE.margin, y: context.y, size: 8.5, font: context.regular, color: COLORS.muted });
-  const valueWidth = context.bold.widthOfTextAtSize(value, 8.5);
-  context.page.drawText(value, {
+  const safeLabel = safePdfText(label);
+  const safeValue = safePdfText(value);
+  context.page.drawText(safeLabel, { x: PAGE.margin, y: context.y, size: 8.5, font: context.regular, color: COLORS.muted });
+  const valueWidth = context.bold.widthOfTextAtSize(safeValue, 8.5);
+  context.page.drawText(safeValue, {
     x: Math.max(PAGE.margin + 180, PAGE.width - PAGE.margin - valueWidth),
     y: context.y,
     size: 8.5,
@@ -227,7 +354,7 @@ function drawText(
   const size = options.size ?? 9;
   const font = options.font ?? context.regular;
   const maxWidth = PAGE.width - PAGE.margin * 2 - (options.indent ?? 0);
-  const lines = wrapText(text, font, size, maxWidth);
+  const lines = wrapText(safePdfText(text), font, size, maxWidth);
   const lineHeight = size * 1.35;
   ensureSpace(context, lines.length * lineHeight + (options.gapBefore ?? 0) + (options.gapAfter ?? 0));
   context.y -= options.gapBefore ?? 0;
@@ -272,4 +399,15 @@ function wrapText(text: string, font: PDFFont, size: number, maxWidth: number) {
     lines.push(line);
   }
   return lines.length > 0 ? lines : [""];
+}
+
+function safePdfText(value: string) {
+  return value
+    .replace(/[\u2013\u2014]/g, "-")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/\u2026/g, "...")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\x20-\x7e]/g, "?");
 }

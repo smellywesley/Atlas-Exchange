@@ -635,6 +635,7 @@ function ReportDelivery({
 }) {
   const [status, setStatus] = useState<string>("");
   const [isWorking, setIsWorking] = useState(false);
+  const [allowAiGuidance, setAllowAiGuidance] = useState(false);
   const reportProfile = {
     ...plan.profile,
     startDate: plan.profile.startDate || undefined,
@@ -670,19 +671,20 @@ function ReportDelivery({
     requestController.current = controller;
     onDeliveryStateChange?.(true);
     setIsWorking(true);
-    setStatus("Generating PDF report...");
+    setStatus(allowAiGuidance ? "Generating grounded AI PDF report..." : "Generating PDF report...");
     try {
       const response = await fetch("/api/report/pdf", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
-        body: JSON.stringify({ profile: reportProfile })
+        body: JSON.stringify({ profile: reportProfile, allowAiGuidance })
       });
       if (!response.ok) {
         const payload = await readJsonResponse(response);
         throw new Error(payload.error ?? "PDF generation failed");
       }
       const blob = await response.blob();
+      const guidanceMode = response.headers.get("X-Atlas-Guidance");
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -693,7 +695,11 @@ function ReportDelivery({
       anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
       if (activeReportId.current === reportId) {
-        setStatus("PDF download started.");
+        setStatus(guidanceMode === "openai-grounded"
+          ? "Grounded AI PDF download started. Exact facts remain source-controlled."
+          : allowAiGuidance
+            ? "PDF download started with deterministic fallback because OpenAI was unavailable."
+            : "PDF download started.");
       }
     } catch (error) {
       if (activeReportId.current === reportId && !isAbortError(error)) {
@@ -719,6 +725,15 @@ function ReportDelivery({
           Download PDF
         </button>
       </div>
+      <label className="qna-consent report-ai-consent">
+        <input
+          type="checkbox"
+          checked={allowAiGuidance}
+          disabled={isWorking || isPlanLoading}
+          onChange={(event) => setAllowAiGuidance(event.target.checked)}
+        />
+        <span>Use OpenAI to prioritize the grounded plan evidence in this PDF. University, budget, date, visa, module, place, and source facts remain deterministic.</span>
+      </label>
       <p aria-live="polite">
         {status || (isPlanLoading
           ? "Updating the selected university before the PDF is prepared."

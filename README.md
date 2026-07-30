@@ -265,7 +265,7 @@ Current implementation uses official university housing links and live platform 
 
 ### `POST /api/report/pdf`
 
-Regenerates a validated plan server-side and returns a multi-page PDF with clickable evidence links.
+Regenerates a validated plan server-side and returns a detailed multi-page PDF with budget categories, accommodation trade-offs, complete packing, daily logistics, deadlines, 20 destination-linked local-life searches, and clickable evidence links. `allowAiGuidance: true` explicitly opts the student into an OpenAI-grounded priority edit; the model selects supplied evidence while deterministic code owns every university, price, date, visa/module status, place link, and citation. `X-Atlas-Guidance` reports `openai-grounded` or `deterministic`, and provider failure safely falls back to the deterministic report.
 
 ## Architecture
 
@@ -350,8 +350,9 @@ Notion project hub:
 
 - London has the deepest seeded demo content. Global paths generate synchronized plans but deliberately leave unverified market prices, commute times, fit scores, and exact deadlines blank.
 - Accommodation search is live-link based, not full listing extraction.
-- Local OpenAI synthesis is active only when a valid server-side key is configured. The Vercel deployment remains deterministic until the key is separately configured in Vercel project secrets.
+- OpenAI synthesis is active only when a valid server-side key is configured in that environment. Local and Vercel secrets are separate; `/api/status` is the authoritative runtime check.
 - OpenAI cache, concurrency, and provider-call budgets are process-local. A shared store is still required before broad multi-instance production use.
+- AI PDF generation is additionally capped at one concurrent render, 12 renders per 15 minutes per instance, and 5 per attributed client. These are hackathon safeguards, not a substitute for a shared production spend limiter.
 - Application rate limits and concurrency gates are process-local. The deployed Vercel Firewall adds a global 60-request-per-minute `/api/*` boundary for the hackathon, but paid providers still require route-specific shared quotas before broader public use.
 - `TRUST_PROXY_HEADERS=true` is safe only behind an edge that overwrites untrusted forwarding headers.
 - No user accounts, persistence, production auth, or payment.

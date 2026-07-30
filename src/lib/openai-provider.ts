@@ -542,7 +542,14 @@ function readNumberEnv(name: string, fallback: number) {
 }
 
 function safeErrorName(error: unknown) {
-  return error instanceof Error ? error.name : "UnknownError";
+  if (!error || typeof error !== "object") return "UnknownError";
+  const record = error as Record<string, unknown>;
+  const name = error instanceof Error ? error.name : "UnknownError";
+  const status = typeof record.status === "number" ? ` status=${record.status}` : "";
+  const code = typeof record.code === "string" && /^[a-z0-9_.-]{1,80}$/i.test(record.code)
+    ? ` code=${record.code}`
+    : "";
+  return `${name}${status}${code}`;
 }
 
 const PLAN_SYSTEM_PROMPT = `You are Atlas Exchange's grounded planning editor.

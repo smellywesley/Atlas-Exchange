@@ -187,5 +187,10 @@ test("security headers include framing, MIME, policy, and CSP protections", asyn
 test("PDF route validates the profile before allocating client quota", () => {
   const pdfRoute = fs.readFileSync(path.resolve("app/api/report/pdf/route.ts"), "utf8");
 
-  assert.ok(pdfRoute.indexOf("safeParse(body.profile)") < pdfRoute.indexOf('"pdf-client"'));
+  assert.ok(pdfRoute.indexOf("reportRequestSchema.safeParse") < pdfRoute.indexOf('"pdf-client"'));
+  assert.match(pdfRoute, /PDF_GLOBAL_LIMIT = 12/);
+  assert.match(pdfRoute, /PDF_CLIENT_LIMIT = 5/);
+  assert.match(pdfRoute, /createConcurrencyGate\(1\)/);
+  assert.ok(pdfRoute.indexOf("pdfConcurrency.tryAcquire") < pdfRoute.indexOf('"route:pdf"'));
+  assert.ok(pdfRoute.indexOf("release();") < pdfRoute.indexOf("status: 429"));
 });

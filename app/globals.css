@@ -1690,6 +1690,12 @@ section[id] {
   margin: 0;
 }
 
+.report-ai-consent {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
 .report-actions {
   display: flex;
   gap: 8px;
