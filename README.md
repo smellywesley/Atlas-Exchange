@@ -155,6 +155,20 @@ The public hackathon build is deployed on Vercel:
 - Deployment boundary: `.vercelignore` excludes local build output, tests, tooling, and rendered video assets.
 - Edge control: the production Vercel Firewall limits `/api/*` to 60 requests per 60 seconds, keyed by IP and JA4 fingerprint.
 
+Before deploying, add these variables in **Vercel Project Settings > Environment Variables**. Mark `OPENAI_API_KEY` as **Sensitive** and scope the real key to **Production only**. Use a separate low-quota key for protected Preview deployments, or leave Preview without a key so it uses the deterministic fallback. Do not paste a key into source code or commit `.env.local`.
+
+```bash
+OPENAI_API_KEY=<production-key; Sensitive; Production only>
+OPENAI_MODEL=gpt-5.6-terra
+OPENAI_PROVIDER_ENABLED=true
+OPENAI_TIMEOUT_MS=20000
+MAX_SOURCE_SNIPPETS=6
+MAX_OUTPUT_TOKENS=1800
+TRUST_PROXY_HEADERS=true
+```
+
+Apply the non-secret settings to Production and Preview. After changing an environment variable, redeploy the project. Vercel injects variables at build/runtime and does not read the developer machine's `.env.local` file.
+
 Deploy the current working tree with:
 
 ```bash
@@ -163,7 +177,7 @@ npx vercel@latest deploy --prod --yes --project atlas-exchange
 
 The current release adds a scroll-directed Earth-to-campus opening, a 3D partner-campus orbit, a holographic semester-planning scene, grounded OpenAI plan guidance, and grounded Q&A with deterministic fallback. The home page, campus images, Three.js scenes, Google Maps embed, destination synchronization, live NUSMods lookup, and PDF export are verified before deployment. Production sets `TRUST_PROXY_HEADERS=true` only because Vercel overwrites forwarding headers.
 
-The Vercel project is currently deployed through the CLI. GitHub remains the source repository, but automatic Git-to-Vercel deployments are not claimed until the repository integration is connected in the Vercel dashboard.
+GitHub is the deployment source for the linked Vercel project. A push to `main` creates the production deployment; the CLI command above remains available for an explicit redeploy from the current working tree.
 
 ## Useful Commands
 

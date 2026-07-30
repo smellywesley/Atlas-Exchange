@@ -12,6 +12,9 @@ import {
   takeTrustedClientRateLimit
 } from "@/lib/request-guard";
 
+export const runtime = "nodejs";
+export const maxDuration = 45;
+
 export async function POST(request: Request) {
   const body = await readBoundedJson(request, 32_768);
   if (!body.ok) {

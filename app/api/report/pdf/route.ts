@@ -11,6 +11,7 @@ import {
 } from "@/lib/request-guard";
 
 export const runtime = "nodejs";
+export const maxDuration = 30;
 
 const PDF_WINDOW_MS = 15 * 60 * 1000;
 const pdfConcurrency = createConcurrencyGate(2);

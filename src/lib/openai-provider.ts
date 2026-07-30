@@ -110,7 +110,10 @@ export function createOpenAIProvider(options: ProviderOptions = {}) {
     if (!apiKey) throw new Error("OpenAI is not configured.");
     return new OpenAI({
       apiKey,
-      maxRetries: 1,
+      // Keep the whole Vercel request inside the route deadline. Atlas has a
+      // deterministic fallback, so a second 20-second SDK attempt hurts more
+      // than it helps during an interactive planning request.
+      maxRetries: 0,
       timeout: boundedInteger(readNumberEnv("OPENAI_TIMEOUT_MS", 20_000), 5_000, 45_000)
     });
   }
