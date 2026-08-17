@@ -5,6 +5,10 @@ import { getCulturalGuidance } from "./cultural-guidance";
 import { getProviderStatus } from "./provider-status";
 import { searchLondonAccommodation } from "./search-provider";
 import { getVisaGuidance } from "./visa-guidance";
+import {
+  findApprovedModuleMappings,
+  getApprovedModuleCodeExamples
+} from "./approved-module-mappings";
 import type {
   BudgetPlan,
   DeadlineItem,
@@ -241,6 +245,18 @@ function buildFeatureContributions(profile: ExchangeProfile) {
     country: profile.destinationCountry
   });
 
+  const modules = (profile.nusModuleCodes ?? []).map((moduleCode) => {
+    const approvedMappings = findApprovedModuleMappings(profile.partnerUniversityName, moduleCode);
+    return {
+      moduleCode,
+      academicYear: profile.academicYear ?? "",
+      mappingStatus: approvedMappings.length > 0 ? "approved" as const : "not-found" as const,
+      approvalRequired: approvedMappings.length === 0,
+      approvedMappings,
+      lookupStatus: "not-requested" as const
+    };
+  });
+
   return {
     visa: {
       destinationCountry: profile.destinationCountry,
@@ -258,15 +274,11 @@ function buildFeatureContributions(profile: ExchangeProfile) {
     culture,
     academics: {
       academicYear: profile.academicYear || undefined,
-      modules: (profile.nusModuleCodes ?? []).map((moduleCode) => ({
-        moduleCode,
-        academicYear: profile.academicYear ?? "",
-        mappingStatus: "candidate-only" as const,
-        approvalRequired: true as const,
-        lookupStatus: "not-requested" as const
-      })),
-      notice:
-        "NUSMods records support module discovery only. Faculty approval is still required for every mapping."
+      modules,
+      suggestedModuleCodes: getApprovedModuleCodeExamples(profile.partnerUniversityName),
+      notice: modules.length === 0
+        ? "Search NUS module codes to retrieve confirmed partner-university equivalents from the supplied approved records."
+        : "Mappings are matched deterministically by selected partner university and NUS module code. Every returned record is confirmed approved from the supplied sources."
     }
   };
 }

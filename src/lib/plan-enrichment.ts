@@ -17,13 +17,12 @@ export async function enrichPlanWithLiveAcademicData(
         });
         return {
           item: {
+            ...module,
             moduleCode: result.candidate.moduleCode,
             academicYear: result.candidate.academicYear,
             title: result.candidate.title,
             moduleCredit: result.candidate.moduleCredit,
             semesters: result.candidate.semesters,
-            mappingStatus: "candidate-only" as const,
-            approvalRequired: true as const,
             lookupStatus: result.cacheStatus === "stale" ? "stale" as const : "live" as const,
             sourceUrl: result.candidate.source.url,
             warning: result.warnings[0]
@@ -35,7 +34,7 @@ export async function enrichPlanWithLiveAcademicData(
             provider: "NUSMods",
             fetchedAt: result.candidate.source.fetchedAt,
             confidence: "high" as const,
-            snippet: "Live NUS module record; mapping remains candidate-only."
+            snippet: "Live NUS module record; approval status is resolved only from the supplied mapping catalogue."
           } satisfies SourceRef
         };
       } catch (error) {

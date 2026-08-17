@@ -107,3 +107,22 @@ test("PDF text normalization prevents unsupported university text from crashing 
   const document = await PDFDocument.load(bytes);
   assert.ok(document.getPageCount() >= 4);
 });
+
+test("approved mapping evidence is carried into the generated report plan", async () => {
+  const { plan } = buildPlanResponseForInput({
+    ...profile,
+    countryId: "hong-kong",
+    universityName: "Hong Kong University of Science and Technology",
+    universityPartnership: "faculty-level",
+    nusModuleCodes: ["CS2030"]
+  });
+  assert.equal(plan.academics.modules[0].mappingStatus, "approved");
+  assert.ok(plan.academics.modules[0].approvedMappings.some((mapping) =>
+    mapping.partnerCourses.some((course) => course.code === "COMP3021")
+  ));
+
+  const bytes = await renderPlanPdf(plan);
+  const document = await PDFDocument.load(bytes);
+  assert.ok(document.getPageCount() >= 4);
+  assert.ok(bytes.length > 10_000);
+});

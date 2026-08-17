@@ -1416,6 +1416,36 @@ section[id] {
   gap: 10px;
 }
 
+.module-suggestions {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: rgba(8, 17, 17, 0.5);
+}
+
+.module-suggestions > span {
+  color: var(--muted);
+  font-size: 0.76rem;
+  line-height: 1.4;
+}
+
+.module-suggestions > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.module-suggestions button {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid rgba(61, 194, 211, 0.42);
+  border-radius: 6px;
+  background: rgba(61, 194, 211, 0.09);
+  color: var(--accent);
+  font-family: var(--font-mono);
+}
+
 .segmented-control {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2256,6 +2286,39 @@ section[id] {
 .evidence-card p {
   color: var(--muted);
   line-height: 1.55;
+}
+
+.approved-mapping-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.approved-mapping {
+  display: grid;
+  gap: 5px;
+  padding: 12px;
+  border-left: 2px solid var(--accent);
+  background: rgba(61, 194, 211, 0.07);
+}
+
+.approved-mapping span,
+.approved-mapping small {
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 1.45;
+}
+
+.approved-mapping span {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+}
+
+.approved-mapping strong {
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+  line-height: 1.4;
 }
 
 .muted-evidence {

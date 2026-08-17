@@ -254,16 +254,32 @@ export type AcademicModulePlanItem = {
   title?: string;
   moduleCredit?: string;
   semesters?: number[];
-  mappingStatus: "candidate-only";
-  approvalRequired: true;
+  mappingStatus: "approved" | "not-found";
+  approvalRequired: boolean;
+  approvedMappings: ApprovedModuleMapping[];
   lookupStatus: "not-requested" | "live" | "stale" | "unavailable";
   sourceUrl?: string;
   warning?: string;
 };
 
+export type ApprovedModuleMapping = {
+  id: string;
+  faculty?: string;
+  partnerUniversity: string;
+  nusCourses: Array<{ code?: string; title?: string; units?: string; display?: string }>;
+  partnerCourses: Array<{ code?: string; title?: string; units?: string; display?: string }>;
+  source: {
+    id: string;
+    label: string;
+    date: string;
+    locator: string;
+  };
+};
+
 export type AcademicPlan = {
   academicYear?: string;
   modules: AcademicModulePlanItem[];
+  suggestedModuleCodes: string[];
   notice: string;
 };
 

@@ -18,4 +18,5 @@ public/renders
 
 .vercel
 .codex/screenshots/
+.codex-temp/
 .env*

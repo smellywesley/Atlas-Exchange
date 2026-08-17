@@ -82,7 +82,7 @@ export async function renderPlanPdf(plan: ExchangePlan) {
   paragraph(context, plan.visa.notices.join(" "));
   if (plan.visa.source) linkLine(context, plan.visa.source.url);
 
-  section(context, "Academic module candidates");
+  section(context, "Approved academic module mappings");
   paragraph(context, plan.academics.notice);
   if (plan.academics.modules.length === 0) {
     paragraph(context, "No NUS module codes were supplied.");
@@ -92,7 +92,33 @@ export async function renderPlanPdf(plan: ExchangePlan) {
         font: bold,
         size: 9
       });
-      paragraph(context, `${module.lookupStatus.replace(/-/g, " ")} | faculty approval required`);
+      if (module.approvedMappings.length === 0) {
+        paragraph(
+          context,
+          `Status: No approved mapping found for ${plan.partnerUniversity.name} in the supplied records. Manual verification is required.`
+        );
+      } else {
+        row(context, "Status", "Approved");
+        module.approvedMappings.forEach((mapping, index) => {
+          const partnerCourses = mapping.partnerCourses
+            .map((course) => course.display ?? [course.code, course.title].filter(Boolean).join(" "))
+            .filter(Boolean)
+            .join(" + ");
+          const nusCourses = mapping.nusCourses
+            .map((course) => [course.code, course.title].filter(Boolean).join(": "))
+            .filter(Boolean)
+            .join(" + ");
+          subsection(context, `Approved equivalent ${index + 1}`);
+          row(context, "Partner course", partnerCourses || "Course title unavailable in source");
+          row(context, "NUS equivalent", nusCourses || module.moduleCode);
+          if (mapping.faculty) row(context, "Faculty", mapping.faculty);
+          paragraph(
+            context,
+            `Evidence: ${mapping.source.label}, ${mapping.source.locator}; source date ${mapping.source.date}. This record is treated as confirmed approved under the supplied project rule.`
+          );
+        });
+      }
+      paragraph(context, `NUSMods lookup: ${module.lookupStatus.replace(/-/g, " ")}.`);
       if (module.sourceUrl) linkLine(context, module.sourceUrl);
     });
   }

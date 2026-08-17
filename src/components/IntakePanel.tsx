@@ -58,6 +58,12 @@ export function IntakePanel({ plan, onSubmit, disabled = false }: IntakePanelPro
     });
   }
 
+  function addSuggestedModule(code: string) {
+    const codes = splitList(nusModuleCodes).map((item) => item.toUpperCase());
+    if (codes.includes(code) || codes.length >= 6) return;
+    setNusModuleCodes([...codes, code].join(", "));
+  }
+
   return (
     <form
       className="intake-panel"
@@ -176,6 +182,19 @@ export function IntakePanel({ plan, onSubmit, disabled = false }: IntakePanelPro
           />
         </label>
       </div>
+
+      {plan.academics.suggestedModuleCodes.length > 0 && (
+        <div className="module-suggestions" aria-label="Approved module examples">
+          <span>Approved examples for {plan.partnerUniversity.name}</span>
+          <div>
+            {plan.academics.suggestedModuleCodes.map((code) => (
+              <button key={code} type="button" onClick={() => addSuggestedModule(code)}>
+                {code}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <fieldset>
         <legend>Travel style</legend>

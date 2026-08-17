@@ -147,25 +147,41 @@ function Modules({ plan }: { plan: ExchangePlan }) {
   return (
     <div className="evidence-panel-grid">
       <article className="evidence-card">
-        <span>candidate-only / faculty approval required</span>
-        <h4>NUS module discovery</h4>
+        <span>confirmed catalogue / deterministic match</span>
+        <h4>Approved module mappings</h4>
         <p>{plan.academics.notice}</p>
       </article>
       {plan.academics.modules.length === 0 ? (
         <article className="evidence-card muted-evidence">
           <span>not requested</span>
           <h4>Add an academic year and up to six NUS module codes</h4>
-          <p>The planner will retrieve current NUSMods records without pretending they are approved host mappings.</p>
+          <p>Atlas will match each code against approved records for {plan.partnerUniversity.name} and carry the evidence into the PDF.</p>
         </article>
       ) : plan.academics.modules.map((module) => (
         <article className="evidence-card" key={module.moduleCode}>
-          <span>{module.lookupStatus} / {module.academicYear}</span>
+          <span>{module.mappingStatus.replace(/-/g, " ")} / {module.academicYear}</span>
           <h4>{module.moduleCode}{module.title ? `: ${module.title}` : ""}</h4>
           <p>
             {module.moduleCredit ? `${module.moduleCredit} MCs. ` : ""}
             {module.semesters?.length ? `Listed for semester ${module.semesters.join(", ")}. ` : ""}
-            Mapping approval is still required.
+            {module.approvedMappings.length > 0
+              ? `${module.approvedMappings.length} approved ${module.approvedMappings.length === 1 ? "equivalent" : "equivalents"} found for ${plan.partnerUniversity.name}.`
+              : "No approved mapping found in the supplied records. Manual verification is required."}
           </p>
+          {module.approvedMappings.length > 0 && (
+            <div className="approved-mapping-list">
+              {module.approvedMappings.map((mapping) => (
+                <div className="approved-mapping" key={mapping.id}>
+                  <span>Approved partner course{mapping.partnerCourses.length === 1 ? "" : " combination"}</span>
+                  <strong>{mapping.partnerCourses.map(mappingCourseLabel).join(" + ")}</strong>
+                  <small>
+                    {mapping.faculty ? `${mapping.faculty} / ` : ""}
+                    {mapping.source.label} / {mapping.source.locator}
+                  </small>
+                </div>
+              ))}
+            </div>
+          )}
           {module.warning && <p>{module.warning}</p>}
           {module.sourceUrl && (
             <a href={module.sourceUrl} target="_blank" rel="noreferrer" className="evidence-link">
@@ -176,6 +192,10 @@ function Modules({ plan }: { plan: ExchangePlan }) {
       ))}
     </div>
   );
+}
+
+function mappingCourseLabel(course: { code?: string; title?: string; display?: string }) {
+  return course.display ?? ([course.code, course.title].filter(Boolean).join(" ") || "Course title unavailable");
 }
 
 function Culture({ plan }: { plan: ExchangePlan }) {

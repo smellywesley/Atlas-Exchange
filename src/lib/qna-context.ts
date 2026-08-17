@@ -32,7 +32,9 @@ export function buildServerQnaEvidence(plan: ExchangePlan) {
     ...plan.academics.modules.map((module) => ({
       id: `module-${module.moduleCode}`,
       topic: "modules" as const,
-      text: `${module.moduleCode}${module.title ? ` is ${module.title}` : ""}; it is candidate-only and requires faculty approval.`,
+      text: module.approvedMappings.length > 0
+        ? `${module.moduleCode}${module.title ? ` is ${module.title}` : ""}; approved equivalents at ${plan.partnerUniversity.name}: ${module.approvedMappings.map((mapping) => mapping.partnerCourses.map((course) => course.display ?? course.code ?? course.title).filter(Boolean).join(" + ")).join("; ")}. Evidence: ${module.approvedMappings.map((mapping) => `${mapping.source.label}, ${mapping.source.locator}`).join("; ")}.`
+        : `${module.moduleCode}${module.title ? ` is ${module.title}` : ""}; no approved mapping was found for ${plan.partnerUniversity.name} in the supplied records, so manual verification is required.`,
       sourceRefIds: sourceIdsForUrl(plan, module.sourceUrl)
     })),
     {
