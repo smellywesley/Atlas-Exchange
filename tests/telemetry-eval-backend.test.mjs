@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import vm from "node:vm";
 import { createRequire } from "node:module";
 import ts from "typescript";
 
@@ -23,30 +22,15 @@ function loadTypeScriptModule(filePath) {
     }
   }).outputText;
 
-  vm.runInNewContext(output, {
-    module,
-    exports: module.exports,
-    process,
-    console,
-    Date,
-    URL,
-    Request,
-    Response,
-    Headers,
-    TextDecoder,
-    Uint8Array,
-    Buffer,
-    fetch,
-    setTimeout,
-    clearTimeout,
-    require(specifier) {
-      if (specifier.startsWith(".")) {
-        const candidate = path.resolve(path.dirname(resolvedPath), specifier);
-        return loadTypeScriptModule(path.extname(candidate) ? candidate : `${candidate}.ts`);
-      }
-      return nativeRequire(specifier);
+  const localRequire = (specifier) => {
+    if (specifier.startsWith(".")) {
+      const candidate = path.resolve(path.dirname(resolvedPath), specifier);
+      return loadTypeScriptModule(path.extname(candidate) ? candidate : `${candidate}.ts`);
     }
-  });
+    return nativeRequire(specifier);
+  };
+  const execute = new Function("module", "exports", "require", output);
+  execute(module, module.exports, localRequire);
   return module.exports;
 }
 
@@ -216,7 +200,10 @@ test("telemetry admin auth fails closed and uses bearer headers only", () => {
 
 test("admin summary route authenticates before reading telemetry and disables caching", () => {
   const route = fs.readFileSync(path.resolve("app/api/admin/telemetry/route.ts"), "utf8");
-  assert.ok(route.indexOf("authorizeTelemetryAdmin(request)") < route.indexOf("getTelemetrySummary"));
+  assert.ok(
+    route.indexOf("const authorization = authorizeTelemetryAdmin(request)") <
+      route.indexOf("const summary = await getTelemetrySummary")
+  );
   assert.match(route, /NO_STORE_HEADERS/);
   assert.match(route, /WWW-Authenticate/);
   assert.doesNotMatch(route, /searchParams\.get\(["']token["']\)/);

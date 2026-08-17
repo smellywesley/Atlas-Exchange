@@ -73,11 +73,11 @@ export const GOLDEN_INTEGRITY_CASES: readonly GoldenCase[] = [
   },
   {
     id: "stanford-california",
-    input: { ...BASE_INPUT, countryId: "united-states", universityName: "Stanford University" },
+    input: { ...BASE_INPUT, countryId: "usa-west", universityName: "Stanford University" },
     expected: {
       university: "Stanford University",
       city: "Stanford",
-      country: "United States"
+      country: "USA West Coast"
     }
   }
 ] as const;
