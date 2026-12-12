@@ -21,18 +21,18 @@
     "@phosphor-icons/react": "^2.1.10",
     "@react-three/drei": "^9.122.0",
     "@react-three/fiber": "^8.17.10",
-    "@remotion/cli": "^4.0.259",
+    "@remotion/cli": "^4.0.549",
     "clsx": "^2.1.1",
     "gsap": "^3.12.5",
     "motion": "^11.18.2",
-    "next": "^15.5.22",
+    "next": "^15.5.29",
     "openai": "^6.49.0",
     "pdf-lib": "^1.17.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "remotion": "^4.0.259",
+    "remotion": "^4.0.549",
     "three": "^0.172.0",
-    "zod": "4.3.6"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",
@@ -40,12 +40,12 @@
     "@types/react-dom": "^18.3.5",
     "@types/three": "^0.172.0",
     "eslint": "^8.57.1",
-    "eslint-config-next": "15.5.22",
+    "eslint-config-next": "15.5.29",
     "typescript": "^5.7.2"
   },
   "overrides": {
-    "fast-uri": "3.1.4",
-    "postcss": "8.5.25",
-    "sharp": "0.35.3"
+    "fast-uri": "3.1.9",
+    "postcss": "8.5.35",
+    "sharp": "0.35.6"
   }
 }
